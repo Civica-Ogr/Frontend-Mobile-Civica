@@ -1,0 +1,20 @@
+.expo/
+dist/
+web-build/
+node_modules/
+.npm
+.yarn
+
+# Native
+*.orig.*
+[a-z0-9]{16}.bundle
+
+# JavaScript / TypeScript
+*.jsbundle
+
+# macOS
+.DS_Store
+
+# Temporary files created by Metro to check the health of the file watcher
+.metro-health-check*
+
