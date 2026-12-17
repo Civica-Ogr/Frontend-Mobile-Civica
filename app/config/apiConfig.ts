@@ -1,4 +1,4 @@
-export const DEFAULT_RENDER_API_URL = 'https://backend-civica.onrender.com';
+export const DEFAULT_RENDER_API_URL = 'https://api-civica.onrender.com';
 
 export function getDefaultApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
