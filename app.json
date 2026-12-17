@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "CIVICA Citoyen",
+    "slug": "civica-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "civica",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "cm.civica.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "CIVICA utilise la caméra pour numériser vos pièces justificatives (CNI, acte de naissance, certificats).",
+        "NSPhotoLibraryUsageDescription": "CIVICA accède à vos photos pour joindre des pièces justificatives à vos démarches."
+      }
+    },
+    "android": {
+      "package": "cm.civica.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "CIVICA accède à votre galerie pour sélectionner des justificatifs.",
+          "cameraPermission": "CIVICA utilise l'appareil photo pour numériser vos pièces justificatives."
+        }
+      ],
+      "expo-secure-store",
+      "expo-asset",
+      "expo-font"
+    ]
+  }
+}
