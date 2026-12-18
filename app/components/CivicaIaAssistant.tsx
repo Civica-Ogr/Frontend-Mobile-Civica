@@ -1,7 +1,9 @@
 import React, { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -82,16 +84,56 @@ export const CivicaIaFloatingAssistant: React.FC<CivicaIaFloatingAssistantProps>
   const [checkedPieces, setCheckedPieces] = useState<string[]>([]);
   const [precheckResult, setPrecheckResult] = useState<AuditCompletudeDto | null>(null);
   const [precheckLoading, setPrecheckLoading] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [composerExtraLift, setComposerExtraLift] = useState(0);
 
   const insets = useSafeAreaInsets();
-  const { containerRef, keyboardOverlap, isKeyboardVisible } = useKeyboardOverlap();
+  const { containerRef, keyboardOverlap, keyboardTopY, isKeyboardVisible } =
+    useKeyboardOverlap();
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const composerRef = useRef<ComponentRef<typeof View> | null>(null);
+
+  const closeAssistant = useCallback(() => {
+    Keyboard.dismiss();
+    setVisible(false);
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeAssistant();
+      return true;
+    });
+    return () => sub.remove();
+  }, [closeAssistant, visible]);
+
+  useEffect(() => {
+    if (!visible || mode !== 'CHAT' || keyboardTopY === null) {
+      setComposerExtraLift(0);
+      return;
+    }
+    if (Platform.OS !== 'android') {
+      return;
+    }
+    const timer = setTimeout(() => {
+      composerRef.current?.measureInWindow((_x, y, _w, h) => {
+        if (!h) return;
+        const composerBottom = y + h;
+        const desiredBottom = keyboardTopY - 8;
+        if (composerBottom > desiredBottom) {
+          const deficit = Math.ceil(composerBottom - desiredBottom);
+          setComposerExtraLift((prev) => Math.min(280, prev + deficit));
+        }
+      });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [isInputFocused, keyboardOverlap, keyboardTopY, mode, visible]);
 
   useEffect(() => {
     if (!visible || mode !== 'CHAT' || !isKeyboardVisible) return;
     const timer = setTimeout(() => {
       scrollRef.current?.scrollToEnd({ animated: true });
-    }, 90);
+    }, 100);
     return () => clearTimeout(timer);
   }, [isKeyboardVisible, mode, visible]);
 
@@ -234,336 +276,372 @@ export const CivicaIaFloatingAssistant: React.FC<CivicaIaFloatingAssistantProps>
         'Mes données sont-elles protégées avec Civica IA ?',
       ];
 
-  return (
-    <>
-      {/* Bouton flottant Civica IA visible sur Mobile */}
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="Ouvrir l'assistant Civica IA"
-        activeOpacity={0.85}
-        onPress={() => setVisible(true)}
-        style={styles.fab}
-      >
-        <View style={styles.fabIconWrap}>
-          <Image
-            source={require('../../assets/icon.png')}
-            style={styles.fabLogo}
-            resizeMode="contain"
-          />
-        </View>
-        <View>
-          <Text style={styles.fabTitle}>Civica IA</Text>
-          <Text style={styles.fabSubtitle}>
-            {status?.geminiConfigure ? 'En ligne · 24/7' : 'Aide 24/7'}
-          </Text>
-        </View>
-      </TouchableOpacity>
+  const androidBottomPadding =
+    Platform.OS === 'android' && isKeyboardVisible
+      ? Math.max(keyboardOverlap, 0) + composerExtraLift
+      : 0;
 
-      <Modal
-        visible={visible}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setVisible(false)}
+  const panelContent = (
+    <View
+      ref={containerRef}
+      collapsable={false}
+      style={[
+        styles.modalRoot,
+        androidBottomPadding > 0 ? { paddingBottom: androidBottomPadding } : undefined,
+      ]}
+    >
+      <KeyboardAvoidingView
+        style={styles.modalFlex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        {/* En-tête */}
         <View
-          ref={containerRef}
-          collapsable={false}
           style={[
-            styles.modalRoot,
-            Platform.OS === 'android' && keyboardOverlap > 0
-              ? { paddingBottom: keyboardOverlap }
-              : undefined,
+            styles.header,
+            { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 44 : 16) },
           ]}
         >
-          <KeyboardAvoidingView
-            style={styles.modalFlex}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          >
-            {/* En-tête */}
-            <View
-              style={[
-                styles.header,
-                { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 44 : 16) },
-              ]}
-            >
-            <View style={styles.headerLeft}>
-              <View style={styles.headerBadgeIcon}>
-                <Image
-                  source={require('../../assets/icon.png')}
-                  style={styles.headerLogo}
-                  resizeMode="contain"
-                />
-              </View>
-              <View>
-                <Text style={styles.headerTitle}>Civica IA — Mobile</Text>
-                <Text style={styles.headerSub}>
-                  {status?.geminiConfigure
-                    ? `Moteur IA actif (${status.modelePrincipal}) · PII masquées`
-                    : 'Assistance locale · Avis consultatif'}
-                </Text>
-              </View>
+          <View style={styles.headerLeft}>
+            <View style={styles.headerBadgeIcon}>
+              <Image
+                source={require('../../assets/icon.png')}
+                style={styles.headerLogo}
+                resizeMode="contain"
+              />
             </View>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Fermer Civica IA"
-              onPress={() => setVisible(false)}
-              style={styles.closeBtn}
-            >
-              <Ionicons name="close" size={22} color="#ffffff" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Onglets Discussion / Pré-contrôle */}
-          <View style={styles.tabBar}>
-            <TouchableOpacity
-              style={[styles.tabBtn, mode === 'CHAT' && styles.tabBtnActive]}
-              onPress={() => setMode('CHAT')}
-            >
-              <Text style={[styles.tabText, mode === 'CHAT' && styles.tabTextActive]}>
-                Assistant IA
+            <View>
+              <Text style={styles.headerTitle}>Civica IA — Mobile</Text>
+              <Text style={styles.headerSub}>
+                {status?.geminiConfigure
+                  ? `Moteur IA actif (${status.modelePrincipal}) · PII masquées`
+                  : 'Assistance locale · Avis consultatif'}
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabBtn, mode === 'PRECHECK' && styles.tabBtnActive]}
-              onPress={() => setMode('PRECHECK')}
-            >
-              <Text style={[styles.tabText, mode === 'PRECHECK' && styles.tabTextActive]}>
-                Pré-contrôle Pièces
-              </Text>
-            </TouchableOpacity>
+            </View>
           </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Fermer Civica IA"
+            onPress={closeAssistant}
+            style={styles.closeBtn}
+          >
+            <Ionicons name="close" size={22} color="#ffffff" />
+          </TouchableOpacity>
+        </View>
 
-          {mode === 'CHAT' ? (
-            <>
-              <ScrollView
-                ref={scrollRef}
-                style={styles.chatScroll}
-                contentContainerStyle={styles.chatContent}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="interactive"
-                onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-              >
-                {messages.length === 0 ? (
-                  <View style={styles.welcomeBox}>
-                    <View style={styles.welcomeHeader}>
-                      <Image
-                        source={require('../../assets/icon.png')}
-                        style={styles.welcomeLogo}
-                        resizeMode="contain"
-                      />
-                      <Text style={styles.welcomeTitle}>Bonjour, je suis Civica IA</Text>
-                    </View>
-                    <Text style={styles.welcomeBody}>
-                      Posez vos questions sur les démarches, pièces justificatives, paiements et
-                      statuts de dossiers. Aucune donnée sensible n&apos;est envoyée au LLM.
-                    </Text>
-                    <Text style={styles.sectionLabel}>Questions rapides :</Text>
-                    {quickPrompts.map((prompt, index) => (
-                      <TouchableOpacity
-                        key={index}
-                        style={styles.quickBtn}
-                        onPress={() => void sendQuestion(prompt)}
-                      >
-                        <Text style={styles.quickBtnText}>{prompt}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ) : (
-                  messages.map((msg) => (
-                    <View
-                      key={msg.id}
-                      style={[
-                        styles.msgWrap,
-                        msg.role === 'user' ? styles.msgWrapUser : styles.msgWrapBot,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.bubble,
-                          msg.role === 'user' ? styles.bubbleUser : styles.bubbleBot,
-                        ]}
-                      >
-                        {msg.role === 'user' ? (
-                          <Text style={[styles.bubbleText, styles.bubbleTextUser]}>
-                            {msg.content}
-                          </Text>
-                        ) : (
-                          <CivicaIaRichText text={msg.content} />
-                        )}
-                      </View>
-                      {msg.role === 'assistant' && (
-                        <View style={styles.metaRow}>
-                          <Text style={styles.metaTag}>
-                            {msg.modeDegrade ? 'Repli déterministe' : 'Gemini IA'}
-                            {msg.modeleUtilise ? ` · ${msg.modeleUtilise}` : ''}
-                            {typeof msg.latenceMs === 'number' ? ` · ${msg.latenceMs} ms` : ''}
-                          </Text>
-                          {msg.suggestionsRapides && msg.suggestionsRapides.length > 0 && (
-                            <View style={styles.chipsWrap}>
-                              {msg.suggestionsRapides.map((chip, idx) => (
-                                <TouchableOpacity
-                                  key={idx}
-                                  style={styles.chipBtn}
-                                  onPress={() => void sendQuestion(chip)}
-                                >
-                                  <Text style={styles.chipText}>{chip}</Text>
-                                </TouchableOpacity>
-                              ))}
-                            </View>
-                          )}
-                        </View>
-                      )}
-                    </View>
-                  ))
-                )}
+        {/* Onglets Discussion / Pré-contrôle */}
+        <View style={styles.tabBar}>
+          <TouchableOpacity
+            style={[styles.tabBtn, mode === 'CHAT' && styles.tabBtnActive]}
+            onPress={() => setMode('CHAT')}
+          >
+            <Text style={[styles.tabText, mode === 'CHAT' && styles.tabTextActive]}>
+              Assistant IA
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, mode === 'PRECHECK' && styles.tabBtnActive]}
+            onPress={() => {
+              Keyboard.dismiss();
+              setMode('PRECHECK');
+            }}
+          >
+            <Text style={[styles.tabText, mode === 'PRECHECK' && styles.tabTextActive]}>
+              Pré-contrôle Pièces
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-                {sending && (
-                  <View style={styles.loadingRow}>
-                    <ActivityIndicator size="small" color="#3730a3" />
-                    <Text style={styles.loadingText}>Civica IA rédige sa réponse...</Text>
-                  </View>
-                )}
-
-                {errorMsg && <Text style={styles.errorBox}>{errorMsg}</Text>}
-              </ScrollView>
-
-              <View
-                style={[
-                  styles.composer,
-                  { paddingBottom: isKeyboardVisible ? 10 : Math.max(insets.bottom, 12) },
-                ]}
-              >
-                <Text style={styles.hintAboveInput}>
-                  Avis consultatif uniquement — identifiants personnels anonymisés automatiquement.
-                </Text>
-                <View style={styles.inputRow}>
-                  <TextInput
-                    style={styles.textInput}
-                    value={input}
-                    onChangeText={setInput}
-                    placeholder="Votre question pour Civica IA..."
-                    placeholderTextColor="#94a3b8"
-                    maxLength={1500}
-                    multiline
-                  />
-                  <TouchableOpacity
-                    disabled={sending || !input.trim()}
-                    onPress={() => void sendQuestion(input)}
-                    style={[
-                      styles.sendBtn,
-                      (sending || !input.trim()) && styles.sendBtnDisabled,
-                    ]}
-                  >
-                    <Ionicons name="send" size={18} color="#ffffff" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </>
-          ) : (
+        {mode === 'CHAT' ? (
+          <>
             <ScrollView
+              ref={scrollRef}
               style={styles.chatScroll}
               contentContainerStyle={styles.chatContent}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="interactive"
+              onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
             >
-              <Text style={styles.sectionLabel}>1. Choisissez votre démarche :</Text>
-              <View style={styles.chipsWrap}>
-                {MOBILE_DEMARCHES_PRECHECK.map((dem) => (
-                  <TouchableOpacity
-                    key={dem.code}
+              {messages.length === 0 ? (
+                <View style={styles.welcomeBox}>
+                  <View style={styles.welcomeHeader}>
+                    <Image
+                      source={require('../../assets/icon.png')}
+                      style={styles.welcomeLogo}
+                      resizeMode="contain"
+                    />
+                    <Text style={styles.welcomeTitle}>Bonjour, je suis Civica IA</Text>
+                  </View>
+                  <Text style={styles.welcomeBody}>
+                    Posez vos questions sur les démarches, pièces justificatives, paiements et
+                    statuts de dossiers. Aucune donnée sensible n&apos;est envoyée au LLM.
+                  </Text>
+                  <Text style={styles.sectionLabel}>Questions rapides :</Text>
+                  {quickPrompts.map((prompt, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      style={styles.quickBtn}
+                      onPress={() => void sendQuestion(prompt)}
+                    >
+                      <Text style={styles.quickBtnText}>{prompt}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : (
+                messages.map((msg) => (
+                  <View
+                    key={msg.id}
                     style={[
-                      styles.demChip,
-                      precheckCode === dem.code && styles.demChipActive,
+                      styles.msgWrap,
+                      msg.role === 'user' ? styles.msgWrapUser : styles.msgWrapBot,
                     ]}
-                    onPress={() => {
-                      setPrecheckCode(dem.code);
-                      setCheckedPieces([]);
-                      setPrecheckResult(null);
-                    }}
                   >
-                    <Text
+                    <View
                       style={[
-                        styles.demChipText,
-                        precheckCode === dem.code && styles.demChipTextActive,
+                        styles.bubble,
+                        msg.role === 'user' ? styles.bubbleUser : styles.bubbleBot,
                       ]}
                     >
-                      {dem.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={[styles.sectionLabel, { marginTop: 14 }]}>
-                2. Cochez les pièces déjà préparées :
-              </Text>
-              {suggestedPieces.map((piece, idx) => {
-                const checked = checkedPieces.includes(piece.intitule);
-                return (
-                  <TouchableOpacity
-                    key={idx}
-                    style={[styles.pieceRow, checked && styles.pieceRowActive]}
-                    onPress={() => togglePiece(piece.intitule)}
-                  >
-                    <Ionicons
-                      name={checked ? 'checkbox' : 'square-outline'}
-                      size={20}
-                      color={checked ? '#1d4ed8' : '#64748b'}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.pieceTitle}>{piece.intitule}</Text>
-                      <Text style={styles.pieceDesc}>{piece.description}</Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-
-              <TouchableOpacity
-                disabled={precheckLoading}
-                onPress={() => void runMobilePrecheck()}
-                style={styles.precheckBtn}
-              >
-                {precheckLoading ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Ionicons name="checkmark-done-outline" size={16} color="#e0e7ff" />
-                )}
-                <Text style={styles.precheckBtnText}>
-                  {precheckLoading ? 'Analyse en cours...' : 'Lancer le pré-contrôle Civica IA'}
-                </Text>
-              </TouchableOpacity>
-
-              {errorMsg && <Text style={styles.errorBox}>{errorMsg}</Text>}
-
-              {precheckResult && (
-                <View style={styles.resultCard}>
-                  <Text style={styles.resultTitle}>
-                    Complétude estimée : {precheckResult.scoreCompletude} % ({precheckResult.avisIa})
-                  </Text>
-                  <Text style={styles.metaTag}>
-                    {precheckResult.modeDegrade
-                      ? 'Repli déterministe'
-                      : `Gemini · ${precheckResult.modeleUtilise || 'gemini-3.5-flash-lite'}`}
-                  </Text>
-                  <View style={{ marginVertical: 4 }}>
-                    <CivicaIaRichText text={precheckResult.syntheseAnalyse} />
-                  </View>
-                  {precheckResult.piecesManquantes.length > 0 && (
-                    <View style={styles.missingBox}>
-                      <Text style={styles.missingTitle}>Pièces manquantes :</Text>
-                      {precheckResult.piecesManquantes.map((m, i) => (
-                        <Text key={i} style={styles.missingItem}>
-                          • {m}
+                      {msg.role === 'user' ? (
+                        <Text style={[styles.bubbleText, styles.bubbleTextUser]}>
+                          {msg.content}
                         </Text>
-                      ))}
+                      ) : (
+                        <CivicaIaRichText text={msg.content} />
+                      )}
                     </View>
-                  )}
+                    {msg.role === 'assistant' && (
+                      <View style={styles.metaRow}>
+                        <Text style={styles.metaTag}>
+                          {msg.modeDegrade ? 'Repli déterministe' : 'Gemini IA'}
+                          {msg.modeleUtilise ? ` · ${msg.modeleUtilise}` : ''}
+                          {typeof msg.latenceMs === 'number' ? ` · ${msg.latenceMs} ms` : ''}
+                        </Text>
+                        {msg.suggestionsRapides && msg.suggestionsRapides.length > 0 && (
+                          <View style={styles.chipsWrap}>
+                            {msg.suggestionsRapides.map((chip, idx) => (
+                              <TouchableOpacity
+                                key={idx}
+                                style={styles.chipBtn}
+                                onPress={() => void sendQuestion(chip)}
+                              >
+                                <Text style={styles.chipText}>{chip}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    )}
+                  </View>
+                ))
+              )}
+
+              {sending && (
+                <View style={styles.loadingRow}>
+                  <ActivityIndicator size="small" color="#3730a3" />
+                  <Text style={styles.loadingText}>Civica IA rédige sa réponse...</Text>
                 </View>
               )}
+
+              {errorMsg && <Text style={styles.errorBox}>{errorMsg}</Text>}
             </ScrollView>
-          )}
-          </KeyboardAvoidingView>
+
+            <View
+              ref={composerRef}
+              collapsable={false}
+              style={[
+                styles.composer,
+                { paddingBottom: isKeyboardVisible ? 10 : Math.max(insets.bottom, 12) },
+              ]}
+            >
+              {!isKeyboardVisible && (
+                <Text style={styles.hintAboveInput}>
+                  Avis consultatif uniquement — identifiants personnels anonymisés automatiquement.
+                </Text>
+              )}
+              <View style={styles.inputRow}>
+                <TextInput
+                  style={[styles.textInput, isInputFocused && styles.textInputFocused]}
+                  value={input}
+                  onChangeText={setInput}
+                  onFocus={() => {
+                    setIsInputFocused(true);
+                    setTimeout(() => {
+                      scrollRef.current?.scrollToEnd({ animated: true });
+                    }, 120);
+                  }}
+                  onBlur={() => setIsInputFocused(false)}
+                  onContentSizeChange={() => {
+                    scrollRef.current?.scrollToEnd({ animated: true });
+                  }}
+                  placeholder="Votre question pour Civica IA..."
+                  placeholderTextColor="#94a3b8"
+                  textAlignVertical="top"
+                  maxLength={1500}
+                  multiline
+                />
+                <TouchableOpacity
+                  disabled={sending || !input.trim()}
+                  onPress={() => void sendQuestion(input)}
+                  style={[
+                    styles.sendBtn,
+                    (sending || !input.trim()) && styles.sendBtnDisabled,
+                  ]}
+                >
+                  <Ionicons name="send" size={18} color="#ffffff" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          </>
+        ) : (
+          <ScrollView
+            style={styles.chatScroll}
+            contentContainerStyle={[
+              styles.chatContent,
+              { paddingBottom: Math.max(insets.bottom + 16, 24) },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+          >
+            <Text style={styles.sectionLabel}>1. Choisissez votre démarche :</Text>
+            <View style={styles.chipsWrap}>
+              {MOBILE_DEMARCHES_PRECHECK.map((dem) => (
+                <TouchableOpacity
+                  key={dem.code}
+                  style={[
+                    styles.demChip,
+                    precheckCode === dem.code && styles.demChipActive,
+                  ]}
+                  onPress={() => {
+                    setPrecheckCode(dem.code);
+                    setCheckedPieces([]);
+                    setPrecheckResult(null);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.demChipText,
+                      precheckCode === dem.code && styles.demChipTextActive,
+                    ]}
+                  >
+                    {dem.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={[styles.sectionLabel, { marginTop: 14 }]}>
+              2. Cochez les pièces déjà préparées :
+            </Text>
+            {suggestedPieces.map((piece, idx) => {
+              const checked = checkedPieces.includes(piece.intitule);
+              return (
+                <TouchableOpacity
+                  key={idx}
+                  style={[styles.pieceRow, checked && styles.pieceRowActive]}
+                  onPress={() => togglePiece(piece.intitule)}
+                >
+                  <Ionicons
+                    name={checked ? 'checkbox' : 'square-outline'}
+                    size={20}
+                    color={checked ? '#1d4ed8' : '#64748b'}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pieceTitle}>{piece.intitule}</Text>
+                    <Text style={styles.pieceDesc}>{piece.description}</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+
+            <TouchableOpacity
+              disabled={precheckLoading}
+              onPress={() => void runMobilePrecheck()}
+              style={styles.precheckBtn}
+            >
+              {precheckLoading ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Ionicons name="checkmark-done-outline" size={16} color="#e0e7ff" />
+              )}
+              <Text style={styles.precheckBtnText}>
+                {precheckLoading ? 'Analyse en cours...' : 'Lancer le pré-contrôle Civica IA'}
+              </Text>
+            </TouchableOpacity>
+
+            {errorMsg && <Text style={styles.errorBox}>{errorMsg}</Text>}
+
+            {precheckResult && (
+              <View style={styles.resultCard}>
+                <Text style={styles.resultTitle}>
+                  Complétude estimée : {precheckResult.scoreCompletude} % ({precheckResult.avisIa})
+                </Text>
+                <Text style={styles.metaTag}>
+                  {precheckResult.modeDegrade
+                    ? 'Repli déterministe'
+                    : `Gemini · ${precheckResult.modeleUtilise || 'gemini-3.5-flash-lite'}`}
+                </Text>
+                <View style={{ marginVertical: 4 }}>
+                  <CivicaIaRichText text={precheckResult.syntheseAnalyse} />
+                </View>
+                {precheckResult.piecesManquantes.length > 0 && (
+                  <View style={styles.missingBox}>
+                    <Text style={styles.missingTitle}>Pièces manquantes :</Text>
+                    {precheckResult.piecesManquantes.map((m, i) => (
+                      <Text key={i} style={styles.missingItem}>
+                        • {m}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+          </ScrollView>
+        )}
+      </KeyboardAvoidingView>
+    </View>
+  );
+
+  return (
+    <>
+      {/* Bouton flottant Civica IA visible sur Mobile */}
+      {!visible && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Ouvrir l'assistant Civica IA"
+          activeOpacity={0.85}
+          onPress={() => setVisible(true)}
+          style={styles.fab}
+        >
+          <View style={styles.fabIconWrap}>
+            <Image
+              source={require('../../assets/icon.png')}
+              style={styles.fabLogo}
+              resizeMode="contain"
+            />
+          </View>
+          <View>
+            <Text style={styles.fabTitle}>Civica IA</Text>
+            <Text style={styles.fabSubtitle}>
+              {status?.geminiConfigure ? 'En ligne · 24/7' : 'Aide 24/7'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      )}
+
+      {Platform.OS === 'ios' ? (
+        <Modal
+          visible={visible}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={closeAssistant}
+        >
+          {panelContent}
+        </Modal>
+      ) : visible ? (
+        <View style={styles.androidOverlay} pointerEvents="box-none">
+          {panelContent}
         </View>
-      </Modal>
+      ) : null}
     </>
   );
 };
@@ -609,6 +687,16 @@ const styles = StyleSheet.create({
     color: '#e0e7ff',
     fontSize: 10,
     fontWeight: '600',
+  },
+  androidOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 9999,
+    elevation: 24,
+    backgroundColor: '#f8fafc',
   },
   modalRoot: {
     flex: 1,
@@ -836,16 +924,21 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    minHeight: 42,
-    maxHeight: 100,
-    borderWidth: 1,
+    minHeight: 46,
+    maxHeight: 112,
+    borderWidth: 1.5,
     borderColor: '#cbd5e1',
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 13,
+    paddingVertical: 10,
+    fontSize: 14,
+    lineHeight: 20,
     color: '#0f172a',
     backgroundColor: '#f8fafc',
+  },
+  textInputFocused: {
+    borderColor: '#2563eb',
+    backgroundColor: '#ffffff',
   },
   sendBtn: {
     backgroundColor: '#3730a3',
